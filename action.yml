@@ -1,0 +1,32 @@
+name: "AI PR Reviewer"
+description: "Static checks plus grounded LLM review, posted as inline pull-request comments"
+branding:
+  icon: "eye"
+  color: "purple"
+inputs:
+  model:
+    description: "LangChain model id, e.g. groq:llama-3.3-70b-versatile"
+    default: "groq:llama-3.3-70b-versatile"
+  fail-on:
+    description: "Fail the check if a finding is at least this severe (high|medium|low|info). Empty = never fail."
+    default: ""
+  static-only:
+    description: "Run only the static checks (no LLM, no API key)"
+    default: "false"
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - shell: bash
+      run: pip install --quiet "${{ github.action_path }}"
+    - shell: bash
+      env:
+        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        git fetch --quiet origin "${{ github.base_ref }}"
+        ARGS="--base origin/${{ github.base_ref }} --model ${{ inputs.model }} --github-pr ${{ github.event.pull_request.number }}"
+        if [ "${{ inputs.static-only }}" = "true" ]; then ARGS="$ARGS --static-only"; fi
+        if [ -n "${{ inputs.fail-on }}" ]; then ARGS="$ARGS --fail-on ${{ inputs.fail-on }}"; fi
+        ai-review $ARGS >> "$GITHUB_STEP_SUMMARY"
